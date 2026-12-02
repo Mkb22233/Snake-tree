@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Neon Viper 3D — Snake Running Game</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070b14;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+      touch-action: none;
+    }
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 8px 24px -4px rgba(16, 185, 129, 0.45);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-primary:active { transform: scale(0.97); }
+    .touch-btn {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+      transition: transform 0.08s ease, background 0.08s ease;
+    }
+    .touch-btn:active, .touch-btn.pressed {
+      transform: scale(0.93);
+      background: rgba(16, 185, 129, 0.35);
+      border-color: rgba(52, 211, 153, 0.85);
+    }
+    @keyframes floatPop {
+      0% { opacity: 0; transform: translate(-50%, 8px) scale(0.85); }
+      20% { opacity: 1; transform: translate(-50%, 0px) scale(1.05); }
+      100% { opacity: 0; transform: translate(-50%, -34px) scale(0.95); }
+    }
+    .score-pop {
+      animation: floatPop 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- Top HUD -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex items-start justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <div class="glass rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-3">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Score</div>
+          <div id="hud-score" class="text-lg sm:text-xl font-extrabold text-emerald-400 tabular-nums leading-tight">0</div>
+        </div>
+        <div class="h-7 w-px bg-slate-700/80"></div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Best</div>
+          <div id="hud-best" class="text-lg sm:text-xl font-bold text-amber-400 tabular-nums leading-tight">0</div>
+        </div>
+        <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
+        <div class="hidden sm:block">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Length</div>
+          <div id="hud-length" class="text-lg sm:text-xl font-bold text-sky-400 tabular-nums leading-tight">3</div>
+        </div>
+      </div>
+
+      <div id="bonus-pill" class="hidden glass rounded-xl px-3 py-1.5 border-amber-400/40 flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+        <span class="text-xs font-bold text-amber-300">STAR <span id="bonus-timer" class="tabular-nums">8s</span></span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="btn-cam" type="button" title="Switch Camera (C)" class="glass hover:bg-slate-800/80 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 flex items-center gap-1.5">
+        <span id="cam-icon">🎥</span>
+        <span id="cam-label" class="hidden sm:inline">Chase</span>
+      </button>
+      <button id="btn-mute" type="button" title="Mute/Unmute Sound (M)" class="glass hover:bg-slate-800/80 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-slate-200">
+        <span id="mute-icon">🔊</span>
+      </button>
+      <button id="btn-pause" type="button" title="Pause (Space / P)" class="glass hover:bg-slate-800/80 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 hidden">
+        ⏸
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Score Pop Container -->
+  <div id="pop-layer" class="fixed inset-0 z-20 pointer-events-none overflow-hidden"></div>
+
+  <!-- Start Menu Overlay -->
+  <div id="overlay-start" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm">
+    <div class="glass w-full max-w-md rounded-2xl p-5 sm:p-7 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          🐍 3D ARCADE RUNNER
+        </span>
+        <span class="text-xs text-slate-400">Three.js WebGL</span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mb-1">Neon Viper 3D</h1>
+      <p class="text-sm text-slate-300 mb-5">Dash across the glowing 3D grid, collect ruby apples and golden stars, and dodge obstacles as your speed climbs.</p>
+
+      <!-- Mode Selection -->
+      <div class="mb-4">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Game Mode</label>
+        <div class="grid grid-cols-3 gap-2" id="mode-selector">
+          <button type="button" data-mode="classic" class="mode-btn rounded-xl p-2.5 text-center border border-emerald-500/70 bg-emerald-500/20 text-white transition">
+            <div class="text-base mb-0.5">🏟️</div>
+            <div class="text-xs font-bold">Classic</div>
+            <div class="text-[10px] text-slate-300">Walled Arena</div>
+          </button>
+          <button type="button" data-mode="obstacles" class="mode-btn rounded-xl p-2.5 text-center border border-slate-700 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition">
+            <div class="text-base mb-0.5">🚧</div>
+            <div class="text-xs font-bold">Obstacle Run</div>
+            <div class="text-[10px] text-slate-400">3D Pillars</div>
+          </button>
+          <button type="button" data-mode="zen" class="mode-btn rounded-xl p-2.5 text-center border border-slate-700 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition">
+            <div class="text-base mb-0.5">♾️</div>
+            <div class="text-xs font-bold">Wrap Zen</div>
+            <div class="text-[10px] text-slate-400">No Walls</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Speed & Camera -->
+      <div class="grid grid-cols-2 gap-3 mb-5">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Speed</label>
+          <div class="grid grid-cols-3 gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700/70" id="speed-selector">
+            <button type="button" data-speed="chill" class="speed-btn rounded-lg py-1.5 text-xs font-semibold text-slate-400 transition">Chill</button>
+            <button type="button" data-speed="normal" class="speed-btn rounded-lg py-1.5 text-xs font-semibold bg-emerald-500/25 text-emerald-300 transition">Normal</button>
+            <button type="button" data-speed="turbo" class="speed-btn rounded-lg py-1.5 text-xs font-semibold text-slate-400 transition">Turbo</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Camera</label>
+          <div class="grid grid-cols-2 gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700/70" id="start-cam-selector">
+            <button type="button" data-cam="chase" class="start-cam-btn rounded-lg py-1.5 text-xs font-semibold bg-sky-500/25 text-sky-300 transition">3D Chase</button>
+            <button type="button" data-cam="iso" class="start-cam-btn rounded-lg py-1.5 text-xs font-semibold text-slate-400 transition">Top 3D</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="btn-start" type="button" class="btn-primary w-full py-3.5 rounded-xl font-bold text-white text-base tracking-wide">
+        Start Running
+      </button>
+
+      <div id="controls-hint-start" class="mt-4 text-center text-xs text-slate-400 leading-relaxed">
+        <span class="text-slate-200 font-medium">Chase Cam:</span> ← / → or A / D to steer, ↑ / W to boost, Swipe or tap buttons.
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="overlay-pause" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="glass w-full max-w-xs rounded-2xl p-6 text-center shadow-2xl">
+      <h2 class="text-2xl font-extrabold text-white mb-1">Paused</h2>
+      <p class="text-xs text-slate-400 mb-5">Take a breather before your next turn.</p>
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-resume" type="button" class="btn-primary w-full py-3 rounded-xl font-bold text-white text-sm">Resume Game</button>
+        <button id="btn-restart-pause" type="button" class="w-full py-2.5 rounded-xl font-semibold text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-sm transition">Restart</button>
+        <button id="btn-menu-pause" type="button" class="w-full py-2.5 rounded-xl font-semibold text-slate-400 hover:text-white text-sm transition">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="overlay-gameover" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+    <div class="glass w-full max-w-sm rounded-2xl p-6 text-center shadow-2xl">
+      <div id="new-record-badge" class="hidden inline-block px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold mb-2">
+        🏆 NEW HIGH SCORE!
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-extrabold text-white mb-1">Run Ended</h2>
+      <p id="gameover-reason" class="text-xs text-rose-300 mb-5">Crashed into the arena wall</p>
+
+      <div class="grid grid-cols-3 gap-2 mb-5 bg-slate-900/70 rounded-xl p-3 border border-slate-700/60">
+        <div>
+          <div class="text-[10px] uppercase text-slate-400 font-semibold">Score</div>
+          <div id="over-score" class="text-xl font-extrabold text-emerald-400 tabular-nums">0</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase text-slate-400 font-semibold">Length</div>
+          <div id="over-length" class="text-xl font-extrabold text-sky-400 tabular-nums">3</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase text-slate-400 font-semibold">Best</div>
+          <div id="over-best" class="text-xl font-extrabold text-amber-400 tabular-nums">0</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-play-again" type="button" class="btn-primary w-full py-3.5 rounded-xl font-bold text-white text-base">Play Again</button>
+        <button id="btn-menu-over" type="button" class="w-full py-2.5 rounded-xl font-semibold text-slate-300 bg-slate-800/70 hover:bg-slate-700/80 border border-slate-600/50 text-sm transition">Change Mode</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- On-Screen Touch / Click Controls -->
+  <div id="touch-controls" class="hidden fixed bottom-4 left-0 right-0 z-20 px-4 pointer-events-none">
+    <!-- Chase Mode Controls -->
+    <div id="touch-chase" class="max-w-lg mx-auto flex items-center justify-between gap-3 pointer-events-auto">
+      <button id="tc-left" type="button" class="touch-btn flex-1 h-16 sm:h-14 rounded-2xl flex items-center justify-center gap-2 text-white font-bold text-base">
+        <span class="text-xl">◀</span>
+        <span>LEFT</span>
+      </button>
+      <button id="tc-boost" type="button" class="touch-btn w-20 h-16 sm:h-14 rounded-2xl flex flex-col items-center justify-center text-amber-300 font-bold text-xs">
+        <span class="text-lg leading-none">⚡</span>
+        <span>BOOST</span>
+      </button>
+      <button id="tc-right" type="button" class="touch-btn flex-1 h-16 sm:h-14 rounded-2xl flex items-center justify-center gap-2 text-white font-bold text-base">
+        <span>RIGHT</span>
+        <span class="text-xl">▶</span>
+      </button>
+    </div>
+
+    <!-- Isometric 4-Way D-Pad -->
+    <div id="touch-iso" class="hidden max-w-xs mx-auto pointer-events-auto">
+      <div class="grid grid-cols-3 gap-2 w-48 mx-auto">
+        <div></div>
+        <button id="tc-up" type="button" class="touch-btn h-12 rounded-xl flex items-center justify-center text-white text-lg font-bold">▲</button>
+        <div></div>
+        <button id="tc-iso-left" type="button" class="touch-btn h-12 rounded-xl flex items-center justify-center text-white text-lg font-bold">◀</button>
+        <button id="tc-down" type="button" class="touch-btn h-12 rounded-xl flex items-center justify-center text-white text-lg font-bold">▼</button>
+        <button id="tc-iso-right" type="button" class="touch-btn h-12 rounded-xl flex items-center justify-center text-white text-lg font-bold">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Constants & Config ---
+      const GRID_SIZE = 21; // -10 to +10
+      const HALF_GRID = Math.floor(GRID_SIZE / 2);
+      const CELL_SIZE = 2;
+      const STORAGE_KEY = 'neon_viper_3d_best_v1';
+
+      const SPEEDS = {
+        chill: { baseMs: 175, minMs: 95, stepMs: 2.0 },
+        normal: { baseMs: 135, minMs: 70, stepMs: 2.4 },
+        turbo: { baseMs: 95, minMs: 52, stepMs: 2.2 }
+      };
+
+      // Directions in grid coordinates (x, z)
+      // 0: North (0, -1), 1: East (1, 0), 2: South (0, 1), 3: West (-1, 0)
+      const DIRS = [
+        { x: 0, z: -1 },
+        { x: 1, z: 0 },
+        { x: 0, z: 1 },
+        { x: -1, z: 0 }
+      ];
+
+      // --- State ---
+      let state = {
+        phase: 'start', // 'start' | 'playing' | 'paused' | 'gameover'
+        mode: 'classic', // 'classic' | 'obstacles' | 'zen'
+        speedPreset: 'normal',
+        camMode: 'chase', // 'chase' | 'iso'
+        muted: false,
+        score: 0,
+        best: 0,
+        snake: [],
+        prevSnake: [],
+        dirIndex: 0,
+        turnQueue: [],
+        growPending: 0,
+        food: { x: 0, z: -4 },
+        bonusFood: null, // { x, z, expiresAt }
+        obstacles: [],
+        tickIntervalMs: 135,
+        lastTickTime: 0,
+        boostActive: false,
+        applesEaten: 0
+      };
+
+      // --- Audio Engine (Web Audio API) ---
+      let audioCtx = null;
+      function ensureAudio() {
+        if (state.muted) return null;
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, type = 'sine', gainVal = 0.12, slideTo = null) {
+        const ctx = ensureAudio();
+        if (!ctx || state.muted) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        }
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function sfxEat() {
+        playTone(520, 0.11, 'triangle', 0.14, 880);
+      }
+      function sfxBonus() {
+        playTone(660, 0.09, 'sine', 0.14, 990);
+        setTimeout(() => playTone(880, 0.16, 'triangle', 0.14, 1320), 75);
+      }
+      function sfxTurn() {
+        playTone(220, 0.045, 'sine', 0.04, 280);
+      }
+      function sfxCrash() {
+        playTone(240, 0.32, 'sawtooth', 0.16, 55);
+        setTimeout(() => playTone(130, 0.35, 'square', 0.1, 40), 90);
+      }
+
+      // --- LocalStorage ---
+      function loadBest() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = parseInt(raw, 10);
+            if (!Number.isNaN(parsed)) state.best = parsed;
+          }
+        } catch (e) {}
+      }
+
+      function saveBest(val) {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(val));
+        } catch (e) {}
+      }
+
+      // --- Three.js Scene Setup ---
+      let scene, camera, renderer;
+      let snakeGroup, foodMesh, bonusMesh, obstacleGroup, particleGroup, wallGroup;
+      let headLight, foodLight;
+      let segmentMeshes = [];
+      let particles = [];
+      let eyeLeft, eyeRight, tongueMesh;
+      let currentCamPos = new THREE.Vector3(0, 14, 18);
+      let currentCamLook = new THREE.Vector3(0, 0, 0);
+      let animFrameId = null;
+
+      function gridToWorld(gx, gz) {
+        return {
+          x: gx * CELL_SIZE,
+          z: gz * CELL_SIZE
+        };
+      }
+
+      function initThree() {
+        const container = document.getElementById('game-container');
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x070b14);
+        scene.fog = new THREE.FogExp2(0x070b14, 0.015);
+
+        const width = container.clientWidth || window.innerWidth;
+        const height = container.clientHeight || window.innerHeight;
+        camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 200);
+        camera.position.set(0, 22, 24);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambient = new THREE.AmbientLight(0x94a3b8, 0.65);
+        scene.add(ambient);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+        dirLight.position.set(18, 36, 22);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 5;
+        dirLight.shadow.camera.far = 90;
+        const d = HALF_GRID * CELL_SIZE + 6;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+        rimLight.position.set(-20, 12, -22);
+        scene.add(rimLight);
+
+        // Floor Plane
+        const arenaSpan = GRID_SIZE * CELL_SIZE;
+        const floorGeo = new THREE.PlaneGeometry(arenaSpan, arenaSpan);
+        const floorMat = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.85,
+          metalness: 0.15
+        });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = 0;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Neon Grid Lines
+        const gridHelper = new THREE.GridHelper(arenaSpan, GRID_SIZE, 0x10b981, 0x1e293b);
+        gridHelper.position.y = 0.02;
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.55;
+        scene.add(gridHelper);
+
+        // Outer Platform Skirt
+        const baseGeo = new THREE.BoxGeometry(arenaSpan + 3, 1.4, arenaSpan + 3);
+        const baseMat = new THREE.MeshStandardMaterial({ color: 0x060911, roughness: 0.9 });
+        const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+        baseMesh.position.y = -0.72;
+        scene.add(baseMesh);
+
+        // Border Walls
+        wallGroup = new THREE.Group();
+        const wallMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          emissive: 0x0f766e,
+          emissiveIntensity: 0.35,
+          roughness: 0.35,
+          metalness: 0.6
+        });
+        const halfSpan = arenaSpan / 2 + 0.5;
+        const wallLen = arenaSpan + 2;
+        const wallPositions = [
+          { x: 0, z: -halfSpan, w: wallLen, d: 1 },
+          { x: 0, z: halfSpan, w: wallLen, d: 1 },
+          { x: -halfSpan, z: 0, w: 1, d: wallLen },
+          { x: halfSpan, z: 0, w: 1, d: wallLen }
+        ];
+        wallPositions.forEach((wp) => {
+          const wGeo = new THREE.BoxGeometry(wp.w, 1.2, wp.d);
+          const wMesh = new THREE.Mesh(wGeo, wallMat);
+          wMesh.position.set(wp.x, 0.6, wp.z);
+          wMesh.castShadow = true;
+          wMesh.receiveShadow = true;
+          wallGroup.add(wMesh);
+        });
+
+        // Corner Beacons
+        const beaconGeo = new THREE.CylinderGeometry(0.45, 0.65, 2.2, 8);
+        const beaconMat = new THREE.MeshStandardMaterial({
+          color: 0x34d399,
+          emissive: 0x10b981,
+          emissiveIntensity: 0.9
+        });
+        [[-halfSpan, -halfSpan], [halfSpan, -halfSpan], [-halfSpan, halfSpan], [halfSpan, halfSpan]].forEach(([bx, bz]) => {
+          const b = new THREE.Mesh(beaconGeo, beaconMat);
+          b.position.set(bx, 1.1, bz);
+          wallGroup.add(b);
+        });
+        scene.add(wallGroup);
+
+        // Groups
+        snakeGroup = new THREE.Group();
+        scene.add(snakeGroup);
+
+        obstacleGroup = new THREE.Group();
+        scene.add(obstacleGroup);
+
+        particleGroup = new THREE.Group();
+        scene.add(particleGroup);
+
+        // Snake Head Light
+        headLight = new THREE.PointLight(0x34d399, 1.1, 12);
+        headLight.position.set(0, 2, 0);
+        scene.add(headLight);
+
+        // Ruby Apple Food Mesh
+        foodMesh = new THREE.Group();
+        const appleGeo = new THREE.OctahedronGeometry(0.75, 1);
+        const appleMat = new THREE.MeshStandardMaterial({
+          color: 0xf43f5e,
+          emissive: 0xe11d48,
+          emissiveIntensity: 0.55,
+          roughness: 0.2,
+          metalness: 0.3
+        });
+        const appleCore = new THREE.Mesh(appleGeo, appleMat);
+        appleCore.castShadow = true;
+        foodMesh.add(appleCore);
+
+        const stemGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.45, 6);
+        const stemMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, emissive: 0x4d7c0f });
+        const stem = new THREE.Mesh(stemGeo, stemMat);
+        stem.position.y = 0.78;
+        foodMesh.add(stem);
+        scene.add(foodMesh);
+
+        foodLight = new THREE.PointLight(0xf43f5e, 1.0, 9);
+        scene.add(foodLight);
+
+        // Golden Star Bonus Food Mesh
+        bonusMesh = new THREE.Group();
+        const starGeo = new THREE.OctahedronGeometry(0.9, 0);
+        const starMat = new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.85,
+          roughness: 0.15,
+          metalness: 0.7
+        });
+        const starInner = new THREE.Mesh(starGeo, starMat);
+        starInner.castShadow = true;
+        bonusMesh.add(starInner);
+        const ringGeo = new THREE.TorusGeometry(1.1, 0.07, 8, 24);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2;
+        bonusMesh.add(ring);
+        bonusMesh.visible = false;
+        scene.add(bonusMesh);
+      }
+
+      // --- Snake Mesh Builder ---
+      const headMat = new THREE.MeshStandardMaterial({
+        color: 0x34d399,
+        emissive: 0x059669,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.25
+      });
+      const bodyMatEven = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x047857,
+        emissiveIntensity: 0.25,
+        roughness: 0.35,
+        metalness: 0.2
+      });
+      const bodyMatOdd = new THREE.MeshStandardMaterial({
+        color: 0x059669,
+        emissive: 0x065f46,
+        emissiveIntensity: 0.2,
+        roughness: 0.4,
+        metalness: 0.2
+      });
+
+      function createHeadMesh() {
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.25, 1.75), headMat);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        group.add(body);
+
+        const eyeGeo = new THREE.SphereGeometry(0.2, 10, 10);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const pupilGeo = new THREE.SphereGeometry(0.11, 8, 8);
+        const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+        eyeLeft = new THREE.Mesh(eyeGeo, eyeMat);
+        eyeLeft.position.set(-0.48, 0.35, -0.78);
+        const pL = new THREE.Mesh(pupilGeo, pupilMat);
+        pL.position.set(0, 0, -0.12);
+        eyeLeft.add(pL);
+        group.add(eyeLeft);
+
+        eyeRight = new THREE.Mesh(eyeGeo, eyeMat);
+        eyeRight.position.set(0.48, 0.35, -0.78);
+        const pR = new THREE.Mesh(pupilGeo, pupilMat);
+        pR.position.set(0, 0, -0.12);
+        eyeRight.add(pR);
+        group.add(eyeRight);
+
+        const tongueGeo = new THREE.BoxGeometry(0.16, 0.05, 0.65);
+        const tongueMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+        tongueMesh = new THREE.Mesh(tongueGeo, tongueMat);
+        tongueMesh.position.set(0, -0.2, -1.05);
+        group.add(tongueMesh);
+
+        return group;
+      }
+
+      function syncSnakeMeshes() {
+        while (segmentMeshes.length < state.snake.length) {
+          const idx = segmentMeshes.length;
+          let mesh;
+          if (idx === 0) {
+            mesh = createHeadMesh();
+          } else {
+            const scale = Math.max(0.62, 1 - idx * 0.014);
+            const geo = new THREE.BoxGeometry(1.48 * scale, 1.08 * scale, 1.48 * scale);
+            mesh = new THREE.Mesh(geo, idx % 2 === 0 ? bodyMatEven : bodyMatOdd);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          }
+          snakeGroup.add(mesh);
+          segmentMeshes.push(mesh);
+        }
+        while (segmentMeshes.length > state.snake.length) {
+          const removed = segmentMeshes.pop();
+          snakeGroup.remove(removed);
+        }
+      }
+
+      // --- Obstacles & Food Spawning ---
+      function isOccupied(gx, gz) {
+        for (const s of state.snake) {
+          if (s.x === gx && s.z === gz) return true;
+        }
+        for (const o of state.obstacles) {
+          if (o.x === gx && o.z === gz) return true;
+        }
+        if (state.food && state.food.x === gx && state.food.z === gz) return true;
+        if (state.bonusFood && state.bonusFood.x === gx && state.bonusFood.z === gz) return true;
+        return false;
+      }
+
+      function randomFreeCell(avoidCenterRadius = 0) {
+        for (let tries = 0; tries < 300; tries++) {
+          const gx = Math.floor(Math.random() * GRID_SIZE) - HALF_GRID;
+          const gz = Math.floor(Math.random() * GRID_SIZE) - HALF_GRID;
+          if (avoidCenterRadius > 0 && Math.abs(gx) <= avoidCenterRadius && Math.abs(gz) <= avoidCenterRadius) {
+            continue;
+          }
+          if (!isOccupied(gx, gz)) return { x: gx, z: gz };
+        }
+        return { x: 0, z: -4 };
+      }
+
+      function buildObstacles() {
+        while (obstacleGroup.children.length > 0) {
+          obstacleGroup.remove(obstacleGroup.children[0]);
+        }
+        state.obstacles = [];
+        if (state.mode !== 'obstacles') return;
+
+        const pillarMat = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          emissive: 0xf97316,
+          emissiveIntensity: 0.25,
+          roughness: 0.4,
+          metalness: 0.6
+        });
+        const count = 12;
+        for (let i = 0; i < count; i++) {
+          const cell = randomFreeCell(3);
+          state.obstacles.push(cell);
+          const pos = gridToWorld(cell.x, cell.z);
+          const h = 2.2 + (i % 3) * 0.6;
+          const geo = new THREE.BoxGeometry(1.75, h, 1.75);
+          const mesh = new THREE.Mesh(geo, pillarMat);
+          mesh.position.set(pos.x, h / 2, pos.z);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          obstacleGroup.add(mesh);
+        }
+      }
+
+      function spawnFood() {
+        state.food = randomFreeCell(0);
+        const pos = gridToWorld(state.food.x, state.food.z);
+        foodMesh.position.set(pos.x, 1.0, pos.z);
+        foodLight.position.set(pos.x, 2.2, pos.z);
+      }
+
+      function maybeSpawnBonus() {
+        if (state.bonusFood) return;
+        if (state.applesEaten > 0 && state.applesEaten % 5 === 0) {
+          const cell = randomFreeCell(0);
+          state.bonusFood = {
+            x: cell.x,
+            z: cell.z,
+            expiresAt: performance.now() + 9000
+          };
+          const pos = gridToWorld(cell.x, cell.z);
+          bonusMesh.position.set(pos.x, 1.15, pos.z);
+          bonusMesh.visible = true;
+          document.getElementById('bonus-pill').classList.remove('hidden');
+        }
+      }
+
+      // --- Particles ---
+      function spawnBurst(worldX, worldZ, colorHex) {
+        const geo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 });
+        for (let i = 0; i < 14; i++) {
+          const m = new THREE.Mesh(geo, mat.clone());
+          m.position.set(worldX, 1.0, worldZ);
+          const angle = Math.random() * Math.PI * 2;
+          const spd = 0.08 + Math.random() * 0.16;
+          particles.push({
+            mesh: m,
+            vx: Math.cos(angle) * spd,
+            vy: 0.12 + Math.random() * 0.18,
+            vz: Math.sin(angle) * spd,
+            life: 1.0
+          });
+          particleGroup.add(m);
+        }
+      }
+
+      function updateParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.mesh.position.x += p.vx;
+          p.mesh.position.y += p.vy;
+          p.mesh.position.z += p.vz;
+          p.vy -= 0.01;
+          p.mesh.rotation.x += 0.12;
+          p.mesh.rotation.y += 0.12;
+          p.life -= 0.032;
+          p.mesh.material.opacity = Math.max(0, p.life);
+          if (p.life <= 0) {
+            particleGroup.remove(p.mesh);
+            particles.splice(i, 1);
+          }
+        }
+      }
+
+      function showScorePop(text, colorClass = 'text-emerald-300') {
+        const layer = document.getElementById('pop-layer');
+        const el = document.createElement('div');
+        el.className = `score-pop fixed left-1/2 top-24 font-extrabold text-xl sm:text-2xl ${colorClass} drop-shadow-lg`;
+        el.textContent = text;
+        layer.appendChild(el);
+        setTimeout(() => el.remove(), 950);
+      }
+
+      // --- Game Lifecycle ---
+      function resetGame() {
+        state.score = 0;
+        state.applesEaten = 0;
+        state.dirIndex = 0; // Facing North (-Z)
+        state.turnQueue = [];
+        state.growPending = 0;
+        state.boostActive = false;
+        state.bonusFood = null;
+        bonusMesh.visible = false;
+        document.getElementById('bonus-pill').classList.add('hidden');
+
+        state.snake = [
+          { x: 0, z: 2 },
+          { x: 0, z: 3 },
+          { x: 0, z: 4 }
+        ];
+        state.prevSnake = state.snake.map((s) => ({ ...s }));
+        state.tickIntervalMs = SPEEDS[state.speedPreset].baseMs;
+        state.lastTickTime = performance.now();
+
+        // Wall visibility based on mode
+        wallGroup.visible = state.mode !== 'zen';
+
+        buildObstacles();
+        spawnFood();
+        syncSnakeMeshes();
+        updateHUD();
+      }
+
+      function startGame() {
+        ensureAudio();
+        resetGame();
+        state.phase = 'playing';
+        document.getElementById('overlay-start').classList.add('hidden');
+        document.getElementById('overlay-pause').classList.add('hidden');
+        document.getElementById('overlay-gameover').classList.add('hidden');
+        document.getElementById('btn-pause').classList.remove('hidden');
+        document.getElementById('touch-controls').classList.remove('hidden');
+        updateTouchControlsLayout();
+      }
+
+      function pauseGame() {
+        if (state.phase !== 'playing') return;
+        state.phase = 'paused';
+        state.boostActive = false;
+        document.getElementById('overlay-pause').classList.remove('hidden');
+      }
+
+      function resumeGame() {
+        if (state.phase !== 'paused') return;
+        state.phase = 'playing';
+        state.lastTickTime = performance.now();
+        document.getElementById('overlay-pause').classList.add('hidden');
+      }
+
+      function triggerGameOver(reason) {
+        state.phase = 'gameover';
+        state.boostActive = false;
+        sfxCrash();
+
+        const isNewBest = state.score > state.best;
+        if (isNewBest) {
+          state.best = state.score;
+          saveBest(state.best);
+        }
+        updateHUD();
+
+        document.getElementById('btn-pause').classList.add('hidden');
+        document.getElementById('touch-controls').classList.add('hidden');
+        document.getElementById('gameover-reason').textContent = reason;
+        document.getElementById('over-score').textContent = state.score;
+        document.getElementById('over-length').textContent = state.snake.length;
+        document.getElementById('over-best').textContent = state.best;
+        document.getElementById('new-record-badge').classList.toggle('hidden', !isNewBest || state.score === 0);
+        document.getElementById('overlay-gameover').classList.remove('hidden');
+      }
+
+      function showMainMenu() {
+        state.phase = 'start';
+        state.boostActive = false;
+        document.getElementById('overlay-pause').classList.add('hidden');
+        document.getElementById('overlay-gameover').classList.add('hidden');
+        document.getElementById('btn-pause').classList.add('hidden');
+        document.getElementById('touch-controls').classList.add('hidden');
+        document.getElementById('overlay-start').classList.remove('hidden');
+      }
+
+      function updateHUD() {
+        document.getElementById('hud-score').textContent = state.score;
+        document.getElementById('hud-best').textContent = state.best;
+        document.getElementById('hud-length').textContent = state.snake.length;
+      }
+
+      // --- Turning & Input ---
+      function queueRelativeTurn(delta) {
+        if (state.phase !== 'playing') return;
+        const lastPlanned = state.turnQueue.length > 0
+          ? state.turnQueue[state.turnQueue.length - 1]
+          : state.dirIndex;
+        const nextDir = (lastPlanned + delta + 4) % 4;
+        if (state.turnQueue.length < 2 && nextDir !== lastPlanned) {
+          state.turnQueue.push(nextDir);
+          sfxTurn();
+        }
+      }
+
+      function queueAbsoluteDir(targetDir) {
+        if (state.phase !== 'playing') return;
+        const lastPlanned = state.turnQueue.length > 0
+          ? state.turnQueue[state.turnQueue.length - 1]
+          : state.dirIndex;
+        // Prevent 180-degree reversal
+        if ((targetDir + 2) % 4 === lastPlanned || targetDir === lastPlanned) return;
+        if (state.turnQueue.length < 2) {
+          state.turnQueue.push(targetDir);
+          sfxTurn();
+        }
+      }
+
+      function toggleCamera() {
+        state.camMode = state.camMode === 'chase' ? 'iso' : 'chase';
+        updateCameraLabels();
+        updateTouchControlsLayout();
+      }
+
+      function updateCameraLabels() {
+        const label = document.getElementById('cam-label');
+        const icon = document.getElementById('cam-icon');
+        const hint = document.getElementById('controls-hint-start');
+        if (state.camMode === 'chase') {
+          label.textContent = 'Chase';
+          icon.textContent = '🎥';
+          hint.innerHTML = '<span class="text-slate-200 font-medium">Chase Cam:</span> ← / → or A / D to steer, ↑ / W to boost, or swipe left/right.';
+        } else {
+          label.textContent = 'Top 3D';
+          icon.textContent = '🧭';
+          hint.innerHTML = '<span class="text-slate-200 font-medium">Top 3D Cam:</span> Arrow keys / WASD or swipe in any direction.';
+        }
+        document.querySelectorAll('.start-cam-btn').forEach((btn) => {
+          const active = btn.dataset.cam === state.camMode;
+          btn.className = `start-cam-btn rounded-lg py-1.5 text-xs font-semibold transition ${
+            active ? 'bg-sky-500/25 text-sky-300' : 'text-slate-400'
+          }`;
+        });
+      }
+
+      function updateTouchControlsLayout() {
+        const chaseEl = document.getElementById('touch-chase');
+        const isoEl = document.getElementById('touch-iso');
+        if (state.camMode === 'chase') {
+          chaseEl.classList.remove('hidden');
+          isoEl.classList.add('hidden');
+        } else {
+          chaseEl.classList.add('hidden');
+          isoEl.classList.remove('hidden');
+        }
+      }
+
+      // --- Simulation Step ---
+      function stepSimulation() {
+        if (state.turnQueue.length > 0) {
+          state.dirIndex = state.turnQueue.shift();
+        }
+        state.prevSnake = state.snake.map((s) => ({ ...s }));
+
+        const dir = DIRS[state.dirIndex];
+        let nx = state.snake[0].x + dir.x;
+        let nz = state.snake[0].z + dir.z;
+
+        // Wall check or wrap
+        if (nx < -HALF_GRID || nx > HALF_GRID || nz < -HALF_GRID || nz > HALF_GRID) {
+          if (state.mode === 'zen') {
+            if (nx < -HALF_GRID) nx = HALF_GRID;
+            else if (nx > HALF_GRID) nx = -HALF_GRID;
+            if (nz < -HALF_GRID) nz = HALF_GRID;
+            else if (nz > HALF_GRID) nz = -HALF_GRID;
+            // Prevent interpolation glitch across wrap
+            state.prevSnake = state.snake.map((s) => ({ ...s }));
+          } else {
+            triggerGameOver('Crashed into the arena wall');
+            return;
+          }
+        }
+
+        // Obstacle collision
+        if (state.obstacles.some((o) => o.x === nx && o.z === nz)) {
+          triggerGameOver('Hit a 3D obstacle pillar');
+          return;
+        }
+
+        // Self collision (ignore tail tip if not growing)
+        const checkLen = state.growPending > 0 ? state.snake.length : state.snake.length - 1;
+        for (let i = 0; i < checkLen; i++) {
+          if (state.snake[i].x === nx && state.snake[i].z === nz) {
+            triggerGameOver('Ran into your own tail');
+            return;
+          }
+        }
+
+        // Move snake
+        state.snake.unshift({ x: nx, z: nz });
+        if (state.growPending > 0) {
+          state.growPending--;
+        } else {
+          state.snake.pop();
+        }
+
+        // Eat Ruby Apple
+        if (nx === state.food.x && nz === state.food.z) {
+          const wPos = gridToWorld(nx, nz);
+          spawnBurst(wPos.x, wPos.z, 0xf43f5e);
+          sfxEat();
+          state.score += 10;
+          state.applesEaten += 1;
+          state.growPending += 1;
+
+          const sp = SPEEDS[state.speedPreset];
+          state.tickIntervalMs = Math.max(sp.minMs, state.tickIntervalMs - sp.stepMs);
+
+          showScorePop('+10', 'text-emerald-300');
+          spawnFood();
+          maybeSpawnBonus();
+          syncSnakeMeshes();
+          updateHUD();
+        }
+
+        // Eat Golden Star Bonus
+        if (state.bonusFood && nx === state.bonusFood.x && nz === state.bonusFood.z) {
+          const wPos = gridToWorld(nx, nz);
+          spawnBurst(wPos.x, wPos.z, 0xfbbf24);
+          sfxBonus();
+          state.score += 30;
+          state.growPending += 2;
+          state.bonusFood = null;
+          bonusMesh.visible = false;
+          document.getElementById('bonus-pill').classList.add('hidden');
+          showScorePop('+30 STAR!', 'text-amber-300');
+          syncSnakeMeshes();
+          updateHUD();
+        } else {
+          updateHUD();
+        }
+      }
+
+      // --- Render & Animation Loop ---
+      function animate(now) {
+        animFrameId = requestAnimationFrame(animate);
+
+        // Update bonus timer
+        if (state.phase === 'playing' && state.bonusFood) {
+          const rem = Math.max(0, Math.ceil((state.bonusFood.expiresAt - now) / 1000));
+          document.getElementById('bonus-timer').textContent = rem + 's';
+          if (now >= state.bonusFood.expiresAt) {
+            state.bonusFood = null;
+            bonusMesh.visible = false;
+            document.getElementById('bonus-pill').classList.add('hidden');
+          }
+        }
+
+        // Simulation tick
+        const effectiveInterval = state.boostActive
+          ? Math.max(46, state.tickIntervalMs * 0.55)
+          : state.tickIntervalMs;
+
+        if (state.phase === 'playing') {
+          if (now - state.lastTickTime >= effectiveInterval) {
+            state.lastTickTime = now;
+            stepSimulation();
+          }
+        }
+
+        // Interpolation alpha (0..1)
+        let alpha = 1;
+        if (state.phase === 'playing') {
+          alpha = Math.min(1, Math.max(0, (now - state.lastTickTime) / effectiveInterval));
+        }
+
+        // Update Snake 3D positions
+        for (let i = 0; i < state.snake.length; i++) {
+          const curr = state.snake[i];
+          const prev = state.prevSnake[i] || curr;
+          const mesh = segmentMeshes[i];
+          if (!mesh) continue;
+
+          // Skip interpolation if wrapped across arena
+          const jumpDist = Math.abs(curr.x - prev.x) + Math.abs(curr.z - prev.z);
+          const ix = jumpDist > 2 ? curr.x : prev.x + (curr.x - prev.x) * alpha;
+          const iz = jumpDist > 2 ? curr.z : prev.z + (curr.z - prev.z) * alpha;
+
+          const world = gridToWorld(ix, iz);
+          const bob = Math.sin(now * 0.008 - i * 0.45) * 0.08;
+          mesh.position.set(world.x, (i === 0 ? 0.65 : 0.55) + bob, world.z);
+
+          if (i === 0) {
+            const dir = DIRS[state.dirIndex];
+            const targetAngle = Math.atan2(-dir.x, -dir.z);
+            mesh.rotation.y = targetAngle;
+            headLight.position.set(world.x, 2.2, world.z);
+            if (tongueMesh) {
+              tongueMesh.scale.z = 0.7 + Math.abs(Math.sin(now * 0.012)) * 0.6;
+            }
+          }
+        }
+
+        // Animate Food
+        if (foodMesh) {
+          foodMesh.rotation.y = now * 0.0025;
+          foodMesh.position.y = 1.0 + Math.sin(now * 0.005) * 0.22;
+        }
+        if (bonusMesh && bonusMesh.visible) {
+          bonusMesh.rotation.y = -now * 0.004;
+          bonusMesh.position.y = 1.2 + Math.sin(now * 0.007) * 0.25;
+        }
+
+        updateParticles();
+
+        // Camera Logic
+        if (state.phase === 'start') {
+          const angle = now * 0.00025;
+          const targetPos = new THREE.Vector3(Math.cos(angle) * 28, 20, Math.sin(angle) * 28);
+          currentCamPos.lerp(targetPos, 0.05);
+          currentCamLook.lerp(new THREE.Vector3(0, 0, 0), 0.05);
+        } else if (state.camMode === 'chase' && segmentMeshes[0]) {
+          const headPos = segmentMeshes[0].position;
+          const dir = DIRS[state.dirIndex];
+          const behindDist = 11.5;
+          const aheadLook = 7.5;
+          const desiredPos = new THREE.Vector3(
+            headPos.x - dir.x * behindDist,
+            8.2,
+            headPos.z - dir.z * behindDist
+          );
+          const desiredLook = new THREE.Vector3(
+            headPos.x + dir.x * aheadLook,
+            0.8,
+            headPos.z + dir.z * aheadLook
+          );
+          currentCamPos.lerp(desiredPos, 0.11);
+          currentCamLook.lerp(desiredLook, 0.14);
+        } else {
+          const desiredPos = new THREE.Vector3(0, 35, 22);
+          const desiredLook = new THREE.Vector3(0, 0, 1);
+          currentCamPos.lerp(desiredPos, 0.08);
+          currentCamLook.lerp(desiredLook, 0.08);
+        }
+
+        camera.position.copy(currentCamPos);
+        camera.lookAt(currentCamLook);
+
+        renderer.render(scene, camera);
+      }
+
+      // --- Event Listeners ---
+      function setupEvents() {
+        window.addEventListener('resize', () => {
+          if (!renderer || !camera) return;
+          const container = document.getElementById('game-container');
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        });
+
+        // Mode & Speed & Cam selectors
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.mode = btn.dataset.mode;
+            document.querySelectorAll('.mode-btn').forEach((b) => {
+              const active = b.dataset.mode === state.mode;
+              b.className = `mode-btn rounded-xl p-2.5 text-center border transition ${
+                active
+                  ? 'border-emerald-500/70 bg-emerald-500/20 text-white'
+                  : 'border-slate-700 bg-slate-800/50 text-slate-300 hover:border-slate-500'
+              }`;
+            });
+          });
+        });
+
+        document.querySelectorAll('.speed-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.speedPreset = btn.dataset.speed;
+            document.querySelectorAll('.speed-btn').forEach((b) => {
+              const active = b.dataset.speed === state.speedPreset;
+              b.className = `speed-btn rounded-lg py-1.5 text-xs font-semibold transition ${
+                active ? 'bg-emerald-500/25 text-emerald-300' : 'text-slate-400'
+              }`;
+            });
+          });
+        });
+
+        document.querySelectorAll('.start-cam-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.camMode = btn.dataset.cam;
+            updateCameraLabels();
+          });
+        });
+
+        // Buttons
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-play-again').addEventListener('click', startGame);
+        document.getElementById('btn-resume').addEventListener('click', resumeGame);
+        document.getElementById('btn-restart-pause').addEventListener('click', startGame);
+        document.getElementById('btn-menu-pause').addEventListener('click', showMainMenu);
+        document.getElementById('btn-menu-over').addEventListener('click', showMainMenu);
+        document.getElementById('btn-cam').addEventListener('click', toggleCamera);
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+          if (state.phase === 'playing') pauseGame();
+          else if (state.phase === 'paused') resumeGame();
+        });
+
+        document.getElementById('btn-mute').addEventListener('click', () => {
+          state.muted = !state.muted;
+          document.getElementById('mute-icon').textContent = state.muted ? '🔇' : '🔊';
+        });
+
+        // Touch / On-screen Controls
+        document.getElementById('tc-left').addEventListener('click', () => queueRelativeTurn(-1));
+        document.getElementById('tc-right').addEventListener('click', () => queueRelativeTurn(1));
+
+        const boostBtn = document.getElementById('tc-boost');
+        const setBoost = (val) => {
+          if (state.phase === 'playing') state.boostActive = val;
+          boostBtn.classList.toggle('pressed', val);
+        };
+        boostBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); setBoost(true); });
+        boostBtn.addEventListener('pointerup', () => setBoost(false));
+        boostBtn.addEventListener('pointerleave', () => setBoost(false));
+
+        document.getElementById('tc-up').addEventListener('click', () => queueAbsoluteDir(0));
+        document.getElementById('tc-iso-right').addEventListener('click', () => queueAbsoluteDir(1));
+        document.getElementById('tc-down').addEventListener('click', () => queueAbsoluteDir(2));
+        document.getElementById('tc-iso-left').addEventListener('click', () => queueAbsoluteDir(3));
+
+        // Keyboard Controls
+        window.addEventListener('keydown', (e) => {
+          const key = e.key.toLowerCase();
+          if (key === 'c') {
+            toggleCamera();
+            return;
+          }
+          if (key === 'm') {
+            state.muted = !state.muted;
+            document.getElementById('mute-icon').textContent = state.muted ? '🔇' : '🔊';
+            return;
+          }
+          if (key === ' ' || key === 'p') {
+            if (state.phase === 'playing') {
+              e.preventDefault();
+              pauseGame();
+            } else if (state.phase === 'paused') {
+              e.preventDefault();
+              resumeGame();
+            }
+            return;
+          }
+          if (state.phase !== 'playing') return;
+
+          if (state.camMode === 'chase') {
+            if (e.key === 'ArrowLeft' || key === 'a') {
+              e.preventDefault();
+              queueRelativeTurn(-1);
+            } else if (e.key === 'ArrowRight' || key === 'd') {
+              e.preventDefault();
+              queueRelativeTurn(1);
+            } else if (e.key === 'ArrowUp' || key === 'w') {
+              e.preventDefault();
+              state.boostActive = true;
+            }
+          } else {
+            if (e.key === 'ArrowUp' || key === 'w') {
+              e.preventDefault();
+              queueAbsoluteDir(0);
+            } else if (e.key === 'ArrowRight' || key === 'd') {
+              e.preventDefault();
+              queueAbsoluteDir(1);
+            } else if (e.key === 'ArrowDown' || key === 's') {
+              e.preventDefault();
+              queueAbsoluteDir(2);
+            } else if (e.key === 'ArrowLeft' || key === 'a') {
+              e.preventDefault();
+              queueAbsoluteDir(3);
+            }
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          const key = e.key.toLowerCase();
+          if (e.key === 'ArrowUp' || key === 'w') {
+            state.boostActive = false;
+          }
+        });
+
+        // Swipe Gestures on Canvas
+        let touchStartX = 0;
+        let touchStartY = 0;
+        const container = document.getElementById('game-container');
+        container.addEventListener('touchstart', (e) => {
+          if (e.touches.length > 0) {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+          }
+        }, { passive: true });
+
+        container.addEventListener('touchend', (e) => {
+          if (state.phase !== 'playing' || e.changedTouches.length === 0) return;
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(dx) < 24 && Math.abs(dy) < 24) return;
+
+          if (state.camMode === 'chase') {
+            if (Math.abs(dx) > Math.abs(dy)) {
+              queueRelativeTurn(dx < 0 ? -1 : 1);
+            }
+          } else {
+            if (Math.abs(dx) > Math.abs(dy)) {
+              queueAbsoluteDir(dx < 0 ? 3 : 1);
+            } else {
+              queueAbsoluteDir(dy < 0 ? 0 : 2);
+            }
+          }
+        }, { passive: true });
+      }
+
+      // --- Boot ---
+      window.onload = function () {
+        loadBest();
+        initThree();
+        resetGame();
+        updateCameraLabels();
+        setupEvents();
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+        animFrameId = requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
